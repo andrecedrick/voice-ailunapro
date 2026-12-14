@@ -28,24 +28,12 @@ beforeEach(() => {
     mocks.call.mockResolvedValue({ data: { message: 'Call initiated' } });
 });
 
-it('waits for Start Call before showing model setup and preserves the destination', async () => {
-    render(<PhoneCallDialog open onOpenChange={vi.fn()} workflowId={41} user={{ id: '1' }} />);
-    const start = await screen.findByRole('button', { name: 'Start Call' });
-    expect(screen.queryByRole('dialog', { name: 'Set up AI models' })).toBeNull();
-    fireEvent.click(start);
-    expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-    expect(mocks.call).not.toHaveBeenCalled();
-    expect(start.textContent).toBe('Start Call');
-    fireEvent.click(screen.getByText('Approve on Dograh'));
-    fireEvent.click(screen.getByText('Continue'));
-    await waitFor(() => expect(mocks.call).toHaveBeenCalledOnce());
-    expect(mocks.call).toHaveBeenCalledWith({ body: { workflow_id: 41, phone_number: 'SIP/test', telephony_configuration_id: 3, from_phone_number_id: null } });
-});
-
-it('allows a phone call using existing providers when setup is skipped', async () => {
+// BRAND: OSS calls run on the organization's own provider keys and never stop
+// on Dograh's hosted-model popup, even without a Dograh account.
+it('starts a phone call directly without a Dograh account', async () => {
     render(<PhoneCallDialog open onOpenChange={vi.fn()} workflowId={41} user={{ id: '1' }} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start Call' }));
-    fireEvent.click(await screen.findByText('Skip for now'));
     await waitFor(() => expect(mocks.call).toHaveBeenCalledOnce());
-    expect(mocks.markAction).toHaveBeenCalledWith('model_setup_dismissed:1');
+    expect(screen.queryByRole('dialog', { name: 'Set up AI models' })).toBeNull();
+    expect(mocks.call).toHaveBeenCalledWith({ body: { workflow_id: 41, phone_number: 'SIP/test', telephony_configuration_id: 3, from_phone_number_id: null } });
 });

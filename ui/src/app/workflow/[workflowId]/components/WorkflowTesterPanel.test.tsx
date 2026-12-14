@@ -97,27 +97,15 @@ describe("WorkflowTesterPanel voice run lifecycle", () => {
         expect(await startVoiceRun()).toBe("run:630140");
     });
 
-    it('prompts on Run Test and creates no run until the user connects and continues', async () => {
-        setup.status = 'missing';
-        renderPanel();
-        const button = await screen.findByRole('button', { name: /run test/i });
-        expect(screen.queryByRole('dialog')).toBeNull();
-        fireEvent.click(button);
-        expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-        expect(createRunMock).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByText('Approve on Dograh'));
-        fireEvent.click(screen.getByText('Continue'));
-        expect((await screen.findByTestId('voice-tester')).textContent).toBe('run:630140');
-        expect(createRunMock).toHaveBeenCalledOnce();
-    });
-
-    it('lets calls proceed using existing providers after skipping setup', async () => {
+    // BRAND: OSS calls run on the organization's own provider keys and never
+    // stop on Dograh's hosted-model popup, even without a Dograh account.
+    it('starts a Run Test directly without a Dograh account', async () => {
         setup.status = 'missing';
         renderPanel();
         fireEvent.click(await screen.findByRole('button', { name: /run test/i }));
-        fireEvent.click(await screen.findByText('Skip for now'));
         expect((await screen.findByTestId('voice-tester')).textContent).toBe('run:630140');
-        expect(markActionCompletedMock).toHaveBeenCalledWith('model_setup_dismissed:1');
+        expect(screen.queryByRole('dialog', { name: 'Set up AI models' })).toBeNull();
+        expect(createRunMock).toHaveBeenCalledOnce();
     });
 
     it('does not prompt again when setup was dismissed earlier', async () => {
@@ -160,23 +148,14 @@ describe("WorkflowTesterPanel voice run lifecycle", () => {
         expect(createRunMock).toHaveBeenCalledTimes(2);
     });
 
-    it.each(['connect', 'skip'])('offers setup before Test Chat creates a session and resumes after %s', async choice => {
+    it('starts Test Chat directly without a Dograh account', async () => {
         setup.status = 'missing';
         renderPanel();
         await screen.findByRole('button', { name: /run test/i });
         switchTo(/test chat/i);
-        const start = await screen.findByRole('button', { name: 'Start Test' });
-        expect(screen.queryByRole('dialog')).toBeNull();
-        fireEvent.click(start);
-        expect(await screen.findByRole('dialog', { name: 'Set up AI models' })).toBeTruthy();
-        expect(createChatMock).not.toHaveBeenCalled();
-        if (choice === 'connect') {
-            fireEvent.click(screen.getByText('Approve on Dograh'));
-            fireEvent.click(screen.getByText('Continue'));
-        } else {
-            fireEvent.click(screen.getByText('Skip for now'));
-        }
+        fireEvent.click(await screen.findByRole('button', { name: 'Start Test' }));
         expect(await screen.findByRole('button', { name: 'End chat' })).toBeTruthy();
+        expect(screen.queryByRole('dialog', { name: 'Set up AI models' })).toBeNull();
         expect(createChatMock).toHaveBeenCalledOnce();
         expect(createRunMock).not.toHaveBeenCalled();
     });
