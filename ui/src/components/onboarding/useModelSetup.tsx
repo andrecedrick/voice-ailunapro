@@ -19,11 +19,10 @@ export function useModelSetup(source: 'builder' | 'call', enabled = true) {
     const { config } = useAppConfig();
     const selfHosted = config?.deploymentMode === 'oss';
     const dograh = useDograhAccount(enabled && (selfHosted || source === 'builder'));
-    const { hasCompletedAction, markActionCompleted } = useOnboarding();
+    const { markActionCompleted } = useOnboarding();
     const [open, setOpen] = useState(false);
     const resolve = useRef<((proceed: boolean) => void) | null>(null);
     const dismissalKey: OnboardingActionKey = `model_setup_dismissed:${organization ?? ''}`;
-    const dismissed = hasCompletedAction(dismissalKey);
     // BRAND: Voice AiLunaPro runs calls on the organization's own provider keys,
     // so a test call never stops on Dograh's hosted-model popup. Only the
     // natural-language agent builder, which needs Dograh-managed services,
@@ -42,11 +41,11 @@ export function useModelSetup(source: 'builder' | 'call', enabled = true) {
 
     const ensureSetup = useCallback(async () => {
         if (!enabled || checking || resolve.current) return false;
-        if (!needsSetup || (source === 'call' && dismissed)) return true;
+        if (!needsSetup) return true;
         posthog.capture(PostHogEvent.MODEL_SETUP_SHOWN, { dograh_status: dograh.status, source });
         setOpen(true);
         return new Promise<boolean>(done => { resolve.current = done; });
-    }, [enabled, checking, needsSetup, source, dismissed, dograh.status]);
+    }, [enabled, checking, needsSetup, source, dograh.status]);
 
     const close = (proceed: boolean) => {
         setOpen(false);
