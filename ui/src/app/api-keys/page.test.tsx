@@ -43,7 +43,7 @@ describe('deployment-specific key management', () => {
         render(<APIKeysPage />);
         await screen.findByText('No API keys found');
         expect(screen.getByText('Manage API keys for accessing this Voice AiLunaPro installation.')).toBeDefined();
-        expect(screen.queryByRole('heading', { name: 'Dograh Service Keys' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Voice AiLunaPro Service Keys' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Create Service Key' })).toBeNull();
         expect(screen.queryByText('No service keys found')).toBeNull();
         expect(screen.queryByRole('link', { name: 'Connect your Dograh account' })).toBeNull();
@@ -64,12 +64,12 @@ describe('deployment-specific key management', () => {
         const view = render(<APIKeysPage />);
         await screen.findByText('No API keys found');
         expect(state.getServiceKeys).not.toHaveBeenCalled();
-        expect(screen.queryByRole('heading', { name: 'Dograh Service Keys' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Voice AiLunaPro Service Keys' })).toBeNull();
 
         state.appConfig.config = { deploymentMode };
         view.rerender(<APIKeysPage />);
         expect(state.getServiceKeys).not.toHaveBeenCalled();
-        expect(screen.queryByRole('heading', { name: 'Dograh Service Keys' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Voice AiLunaPro Service Keys' })).toBeNull();
 
         state.appConfig.loading = false;
         view.rerender(<APIKeysPage />);
@@ -79,7 +79,7 @@ describe('deployment-specific key management', () => {
             expect(screen.getByRole('button', { name: 'Create Service Key' })).toBeDefined();
         } else {
             expect(state.getServiceKeys).not.toHaveBeenCalled();
-            expect(screen.queryByRole('heading', { name: 'Dograh Service Keys' })).toBeNull();
+            expect(screen.queryByRole('heading', { name: 'Voice AiLunaPro Service Keys' })).toBeNull();
         }
     });
 
@@ -88,7 +88,7 @@ describe('deployment-specific key management', () => {
         render(<APIKeysPage />);
         await screen.findByText('No API keys found');
         expect(state.getServiceKeys).not.toHaveBeenCalled();
-        expect(screen.queryByRole('heading', { name: 'Dograh Service Keys' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Voice AiLunaPro Service Keys' })).toBeNull();
     });
 });
 
