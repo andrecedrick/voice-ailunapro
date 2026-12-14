@@ -19,7 +19,7 @@ export function useModelSetup(source: 'builder' | 'call', enabled = true) {
     const { config } = useAppConfig();
     const selfHosted = config?.deploymentMode === 'oss';
     const dograh = useDograhAccount(enabled && (selfHosted || source === 'builder'));
-    const { loading: onboardingLoading, loadFailed: onboardingUnavailable, hasCompletedAction, markActionCompleted } = useOnboarding();
+    const { hasCompletedAction, markActionCompleted } = useOnboarding();
     const [open, setOpen] = useState(false);
     const resolve = useRef<((proceed: boolean) => void) | null>(null);
     const dismissalKey: OnboardingActionKey = `model_setup_dismissed:${organization ?? ''}`;
@@ -29,10 +29,9 @@ export function useModelSetup(source: 'builder' | 'call', enabled = true) {
     // natural-language agent builder, which needs Dograh-managed services,
     // still asks for setup. See BRAND.md.
     const needsSetup = selfHosted && source === 'builder' && (dograh.status === 'missing' || dograh.status === 'invalid');
-    // Wait for an in-flight dismissal read, but never block calls on an
-    // unavailable optional preference. The context suppresses one-time UI
-    // on failure; the backend still validates the configured providers.
-    const checking = authLoading || !user || !config || ((selfHosted || source === 'builder') && dograh.status === 'loading') || (needsSetup && source === 'call' && onboardingLoading && !onboardingUnavailable);
+    // Calls never show setup here (see BRAND above), so they never wait on the
+    // dismissal preference; the backend still validates the configured providers.
+    const checking = authLoading || !user || !config || ((selfHosted || source === 'builder') && dograh.status === 'loading');
 
     // Closing the caller, navigating away, or switching organizations must
     // never resume an abandoned request or call under a different account.
