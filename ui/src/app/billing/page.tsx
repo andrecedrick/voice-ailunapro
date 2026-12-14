@@ -5,6 +5,7 @@ import {
     ChevronRight,
     CircleDollarSign,
     CreditCard,
+    FileText,
     RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
@@ -29,6 +30,7 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { useAppConfig } from "@/context/AppConfigContext";
+import { useDograhAccount } from "@/context/DograhAccountContext";
 import { useOrgConfig } from "@/context/OrgConfigContext";
 import { useOrganizationTimezone } from "@/hooks/useOrganizationTimezone";
 import { useI18n } from "@/i18n";
@@ -44,7 +46,7 @@ const LEDGER_PAGE_SIZE = 50;
 
 const formatCredits = (value: number | null | undefined) => (
     (value ?? 0).toLocaleString(undefined, {
-        maximumFractionDigits: 2,
+        maximumFractionDigits: 4,
         minimumFractionDigits: 0,
     })
 );
@@ -61,6 +63,7 @@ const formatAmount = (amountMinor?: number | null, currency?: string | null) => 
 };
 
 const metricLabels: Record<string, string> = {
+    agent_builder: "Agent Builder",
     voice_minutes: "Voice usage",
     platform_usage: "Platform usage",
 };
@@ -123,6 +126,7 @@ export default function BillingPage() {
     const [refreshKey, setRefreshKey] = useState(0);
     const [fetchError, setFetchError] = useState<string | null>(null);
     const [purchasing, setPurchasing] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
     const currentPage = getPageFromSearchParams(searchParams);
     const activity = getBillingActivity(searchParams.get("activity"));
     const period = getBillingPeriod(searchParams.get("period"));
@@ -134,7 +138,14 @@ export default function BillingPage() {
 
     const hasAppConfig = !configLoading && config !== null;
     const isOssMode = hasAppConfig && config.deploymentMode === "oss";
-    const canPurchaseCredits = hasAppConfig && config.deploymentMode !== "oss";
+    // BRAND: OSS installs bill through our Stripe subscription panel, not a
+    // connected Dograh account, so the Dograh account check stays disabled
+    // and never gates or replaces this page. See BRAND.md.
+    const dograh = useDograhAccount(false);
+    const checkingDograh = false;
+    const needsDograhConnection = false;
+    const canPurchaseCredits = hasAppConfig && config.backendStatus === "reachable" && !isOssMode;
+    const totalQuota = credits?.total_quota ?? 0;
     const remainingCredits = credits?.remaining_credits ?? 0;
     const usedCredits = credits?.total_credits_used ?? 0;
 
@@ -144,11 +155,13 @@ export default function BillingPage() {
     const ledgerTotalPages = credits?.total_pages ?? 0;
 
     useEffect(() => {
-        if (auth.loading || configLoading || orgLoading) {
+        if (auth.loading || configLoading || orgLoading || checkingDograh) {
             return;
         }
 
-        if (!auth.isAuthenticated) {
+        if (!auth.isAuthenticated || needsDograhConnection) {
+            setCredits(null);
+            setFetchError(null);
             setLoading(false);
             return;
         }
@@ -188,12 +201,17 @@ export default function BillingPage() {
         };
         void fetchCredits();
         return () => controller.abort();
-    }, [auth.isAuthenticated, auth.loading, configLoading, orgLoading,
+    }, [auth.isAuthenticated, auth.loading, configLoading, orgLoading, checkingDograh, needsDograhConnection,
         orgContext?.organization_id, isOssMode, currentPage, activity,
         startDate, endDate, organizationTimezone, refreshKey]);
 
-    const handleRefresh = () => {
-        setRefreshKey(value => value + 1);
+    const handleRefresh = async () => {
+        setRefreshing(true);
+        try {
+            setRefreshKey(value => value + 1);
+        } finally {
+            setRefreshing(false);
+        }
     };
 
     const updateUrlParams = useCallback((updates: Record<string, string | null>, resetPage = true) => {
@@ -224,6 +242,7 @@ export default function BillingPage() {
         setPurchasing(true);
         try {
             const response = await createMpsCreditPurchaseUrlApiV1OrganizationsUsageMpsCreditsPurchaseUrlPost();
+            if (response.error) throw new Error(detailFromError(response.error, "Unable to open checkout"));
             const checkoutUrl = response.data?.checkout_url;
             if (!checkoutUrl) {
                 throw new Error("Missing checkout URL");
@@ -231,14 +250,14 @@ export default function BillingPage() {
             window.location.href = checkoutUrl;
         } catch (error) {
             console.error("Failed to create credit purchase URL:", error);
-            toast.error("Failed to open checkout");
+            toast.error(error instanceof Error ? error.message : "Failed to open checkout");
             setPurchasing(false);
         }
     };
 
     // BRAND: in OSS mode the page shows our subscription panel, which loads its
     // own data — don't hold it behind Dograh's credit endpoint.
-    if ((!isOssMode && loading && !credits && !fetchError) || configLoading || orgLoading) {
+    if ((!isOssMode && loading && !credits && !fetchError) || auth.loading || configLoading || orgLoading) {
         return (
             <PageLayout title={isOssMode ? t.nav.billing : "Billing"} description={isOssMode ? t.billing.pageSub : "Credits, balance, and account usage for your organization."}>
                 <div className="grid gap-4 md:grid-cols-2">
@@ -250,12 +269,46 @@ export default function BillingPage() {
         );
     }
 
+    const refreshButton = <Button variant="outline" onClick={handleRefresh} disabled={loading || refreshing}>
+        <RefreshCw className={`h-4 w-4 mr-2 ${loading || refreshing ? "animate-spin" : ""}`} />
+        Refresh
+    </Button>;
+
+    if (needsDograhConnection) {
+        const reconnect = dograh.status === "invalid";
+        return <PageLayout title="Billing" description="Credits, balance, and account usage for your organization." actions={refreshButton}>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{reconnect ? "Reconnect your Dograh account" : "Connect Dograh to use credits"}</CardTitle>
+                    <CardDescription>{reconnect
+                        ? "Your Dograh Service Key is no longer valid. Reconnect your account or replace the key in Providers to view your balance and add credits."
+                        : "Connect a Dograh account to view your balance and add credits for Dograh-managed services."}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <p className="text-sm text-muted-foreground">If you use your own provider keys, those providers bill you directly.</p>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild><Link href="/model-configurations">{reconnect ? "Reconnect Dograh account" : "Connect Dograh account"}</Link></Button>
+                        <Button variant="outline" asChild><Link href="/provider-connections">Manage provider keys</Link></Button>
+                    </div>
+                </CardContent>
+            </Card>
+        </PageLayout>;
+    }
+
+    // BRAND: upstream replaces the OSS page with this error when Dograh's credit
+    // endpoint fails; ours must keep showing the subscription panel. See BRAND.md.
+
     return (
         <PageLayout title={isOssMode ? t.nav.billing : "Billing"} description={isOssMode ? t.billing.pageSub : "Credits, balance, and account usage for your organization."}
-            actions={<>{!isOssMode && <Button variant="outline" onClick={handleRefresh} disabled={loading}>
-                <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-                Refresh
-            </Button>}
+            actions={<>{!isOssMode && refreshButton}
+                {hasAppConfig && !isOssMode && (
+                    <Button variant="outline" asChild>
+                        <Link href="/billing/invoices">
+                            <FileText className="h-4 w-4 mr-2" />
+                            Invoices
+                        </Link>
+                    </Button>
+                )}
                 {canPurchaseCredits && (
                     <Button onClick={handlePurchaseCredits} disabled={purchasing}>
                         <CreditCard className="h-4 w-4 mr-2" />
@@ -294,7 +347,7 @@ export default function BillingPage() {
                     </CardHeader>
                     <CardContent>
                         <p className="text-sm text-muted-foreground">
-                            {isOssMode ? "Current allocation usage" : "Total ledger debits"}
+                            {isOssMode ? "Usage for your configured Dograh Service Key" : "Total ledger debits"}
                         </p>
                     </CardContent>
                 </Card>

@@ -1,13 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { DograhAccountState } from "@/context/DograhAccountContext";
+
 import BillingPage from "./page";
 
 const mocks = vi.hoisted(() => ({
     getCredits: vi.fn(), push: vi.fn(), error: vi.fn(),
     params: new URLSearchParams(),
     auth: { isAuthenticated: true, loading: false, user: { id: 1 } },
-    config: { deploymentMode: "saas" },
+    config: { deploymentMode: "saas", backendStatus: "reachable" },
+    dograh: { status: "connected" as DograhAccountState, isChecking: false, refresh: vi.fn() },
+    useDograhAccount: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: mocks.push }), useSearchParams: () => mocks.params,
@@ -22,6 +26,9 @@ vi.mock("@/context/AppConfigContext", () => ({
 }));
 vi.mock("@/context/OrgConfigContext", () => ({
     useOrgConfig: () => ({ orgContext: { organization_id: 42 }, loading: false }),
+}));
+vi.mock("@/context/DograhAccountContext", () => ({
+    useDograhAccount: mocks.useDograhAccount,
 }));
 vi.mock("@/hooks/useOrganizationTimezone", () => ({
     useOrganizationTimezone: () => "America/Los_Angeles",
@@ -57,10 +64,75 @@ beforeEach(() => {
     mocks.params = new URLSearchParams();
     mocks.auth.loading = false;
     mocks.config.deploymentMode = "saas";
+    mocks.config.backendStatus = "reachable";
+    mocks.dograh.status = "connected";
+    mocks.dograh.isChecking = false;
+    mocks.dograh.refresh.mockResolvedValue(undefined);
+    mocks.useDograhAccount.mockReturnValue(mocks.dograh);
     mocks.getCredits.mockResolvedValue(response);
 });
 
+// BRAND: upstream 1.54 gates OSS billing on a connected Dograh account. Voice
+// AiLunaPro bills OSS installs through its own Stripe subscription panel, so
+// the Dograh account is never consulted and never replaces the page.
+describe("Dograh account independence", () => {
+    it.each(["missing", "invalid", "loading"] as const)("keeps the Voice AiLunaPro plans in OSS mode when the Dograh account is %s", async status => {
+        mocks.config.deploymentMode = "oss";
+        mocks.dograh.status = status;
+        render(<BillingPage />);
+        await screen.findByText("Starter");
+        expect(mocks.useDograhAccount).toHaveBeenCalledWith(false);
+        expect(screen.queryByRole("link", { name: /Dograh account/ })).toBeNull();
+    });
+
+    it("keeps the Voice AiLunaPro plans in OSS mode when the credit endpoint fails", async () => {
+        mocks.config.deploymentMode = "oss";
+        mocks.getCredits.mockResolvedValueOnce({ error: { detail: "Unable to load credit balance" } });
+        render(<BillingPage />);
+        await screen.findByText("Starter");
+    });
+
+    it("keeps cloud billing independent of self-hosted connection status", async () => {
+        mocks.config.deploymentMode = "saas";
+        mocks.dograh.status = "missing";
+        render(<BillingPage />);
+        await screen.findByText("Credit Ledger");
+        expect(mocks.useDograhAccount).toHaveBeenCalledWith(false);
+        expect(screen.getByRole("button", { name: "Add Credits" })).toBeDefined();
+    });
+});
+
 describe("billing ledger filters", () => {
+    it("does not offer checkout while the backend is unreachable", async () => {
+        mocks.config.deploymentMode = "oss";
+        mocks.config.backendStatus = "unreachable";
+        render(<BillingPage />);
+        await screen.findByText("Credits remaining");
+        expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();
+    });
+
+    it("shows each Agent Builder charge with request quantity and small-credit precision", async () => {
+        mocks.getCredits.mockResolvedValue({ data: {
+            ...response.data,
+            total_count: 2, total_pages: 1,
+            ledger_entries: [
+                { id: 2, entry_type: "debit", origin: "agent_builder", metric_code: "agent_builder",
+                    billable_quantity: 1, quantity_unit: "request", credits_delta: -0.002,
+                    balance_after: 49.997, created_at: "2026-11-05T19:00:00Z" },
+                { id: 1, entry_type: "debit", origin: "agent_builder", metric_code: "agent_builder",
+                    billable_quantity: 1, quantity_unit: "request", credits_delta: -0.001,
+                    balance_after: 49.999, created_at: "2026-11-05T18:00:00Z" },
+            ],
+        } });
+        render(<BillingPage />);
+        await screen.findByText("-0.001");
+        expect(screen.getByText("-0.002")).toBeTruthy();
+        expect(screen.getAllByText("1 request")).toHaveLength(2);
+        const rows = screen.getAllByRole("row").filter(row => row.textContent?.includes("Agent Builder"));
+        expect(rows).toHaveLength(2);
+        expect(rows[0].querySelector("td")?.textContent).not.toBe(rows[1].querySelector("td")?.textContent);
+    });
+
     it("waits for auth and defaults to all activity for all time", async () => {
         mocks.auth.loading = true;
         const view = render(<BillingPage />);
@@ -139,5 +211,7 @@ describe("billing ledger filters", () => {
         expect(screen.queryByText("Credits remaining")).toBeNull();
         expect(screen.queryByText(/app\.dograh\.com/)).toBeNull();
         expect(screen.queryByLabelText("Activity")).toBeNull();
+        expect(screen.getByRole("button", { name: "Add Credits" })).toBeDefined();
+        expect(screen.queryByRole("link", { name: "Invoices" })).toBeNull();
     });
 });

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import React, { ReactNode } from "react";
 
 import { AppTopbar } from "@/components/brand/AppTopbar";
+import { NewUserOnboarding } from "@/components/onboarding/NewUserOnboarding";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useAppConfig } from "@/context/AppConfigContext";
@@ -70,18 +71,20 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Check if current route should have sidebar
   // Hide sidebar for root (/), /handler routes (Stack Auth routes), /auth routes,
   // /pricing — the public pricing page carries its own full-page chrome — and
-  // /get-service-key, which upstream renders standalone.
-  const shouldShowSidebar = pathname !== "/" && !pathname.startsWith("/handler") && !pathname.startsWith("/auth") && !pathname.startsWith("/pricing") && !pathname.startsWith("/get-service-key");
+  // /get-service-key and /connect, which upstream renders standalone.
+  const shouldShowSidebar = pathname !== "/" && !pathname.startsWith("/handler") && !pathname.startsWith("/auth") && !pathname.startsWith("/pricing") && !pathname.startsWith("/get-service-key") && pathname !== "/connect";
 
   // Only match the exact editor page /workflow/<id>, not sub-routes like /workflow/<id>/runs
   const isWorkflowEditor = /^\/workflow\/\d+$/.test(pathname);
 
   // Always render SidebarProvider to keep the component tree shape consistent
   // across route changes (avoids React hooks ordering violations during navigation).
+  // BRAND: our sidebar dock starts open (upstream 1.53 starts it collapsed). See BRAND.md.
   return (
     <SidebarProvider defaultOpen>
       {shouldShowSidebar ? (
         <LeadFormsProvider>
+          <NewUserOnboarding />
           <div className="flex min-h-screen w-full">
             <AppSidebar />
             <SidebarInset className="flex-1">

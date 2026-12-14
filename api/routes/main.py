@@ -12,6 +12,7 @@ from api.routes.ailunapro_leads import router as ailunapro_leads_router
 from api.routes.billing_stripe import router as billing_stripe_router
 from api.routes.campaign import router as campaign_router
 from api.routes.credentials import router as credentials_router
+from api.routes.dograh_account_connect import router as dograh_account_connect_router
 from api.routes.folder import router as folder_router
 from api.routes.knowledge_base import router as knowledge_base_router
 from api.routes.model_connections import router as model_connections_router
@@ -33,6 +34,7 @@ from api.routes.turn_credentials import router as turn_credentials_router
 from api.routes.user import router as user_router
 from api.routes.webrtc_signaling import router as webrtc_signaling_router
 from api.routes.workflow import router as workflow_router
+from api.routes.workflow_builder import router as workflow_builder_router
 from api.routes.workflow_embed import router as workflow_embed_router
 from api.routes.workflow_recording import router as workflow_recording_router
 from api.routes.workflow_text_chat import router as workflow_text_chat_router
@@ -45,6 +47,7 @@ router = APIRouter(
 
 router.include_router(telephony_router)
 router.include_router(superuser_router)
+router.include_router(workflow_builder_router)
 router.include_router(workflow_router)
 router.include_router(workflow_text_chat_router)
 router.include_router(user_router)
@@ -55,6 +58,7 @@ router.include_router(organization_router)
 router.include_router(model_connections_router)
 router.include_router(s3_router)
 router.include_router(service_keys_router)
+router.include_router(dograh_account_connect_router)
 router.include_router(organization_usage_router)
 router.include_router(billing_stripe_router)
 # BRAND: lead/onboarding forms come to us, not Dograh. See BRAND.md §6.
