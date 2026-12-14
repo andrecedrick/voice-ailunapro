@@ -104,10 +104,11 @@ describe("Dograh account independence", () => {
 
 describe("billing ledger filters", () => {
     it("does not offer checkout while the backend is unreachable", async () => {
-        mocks.config.deploymentMode = "oss";
+        // BRAND: OSS shows our plans, never Dograh credits, so check the hosted view.
+        mocks.config.deploymentMode = "saas";
         mocks.config.backendStatus = "unreachable";
         render(<BillingPage />);
-        await screen.findByText("Credits remaining");
+        await screen.findByText("Credit balance");
         expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();
     });
 
@@ -211,7 +212,7 @@ describe("billing ledger filters", () => {
         expect(screen.queryByText("Credits remaining")).toBeNull();
         expect(screen.queryByText(/app\.dograh\.com/)).toBeNull();
         expect(screen.queryByLabelText("Activity")).toBeNull();
-        expect(screen.getByRole("button", { name: "Add Credits" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Add Credits" })).toBeNull();
         expect(screen.queryByRole("link", { name: "Invoices" })).toBeNull();
     });
 });
