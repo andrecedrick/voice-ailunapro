@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Inter, Sora } from "next/font/google";
 
+import { PRICING_SEO } from "@/i18n/pricing/seo";
+import { getServerLocale } from "@/i18n/server";
+
 /* The root layout loads Geist, not the Inter/Sora pair this design was drawn
    with, so the pricing route loads its own two faces and exposes them as CSS
    variables. Explicit weights (rather than the variable axis) keep the build
@@ -20,11 +23,16 @@ const sora = Sora({
   variable: "--font-pricing-display",
 });
 
-export const metadata: Metadata = {
-  title: "Pricing — Voice AiLunaPro",
-  description:
-    "Voice AI agents on the phone number you already own. Flat monthly platform pricing in EUR, no carrier markup, 7-day free trial on every plan.",
-};
+// Title, description and keywords follow the visitor's language (English default).
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description, keywords } = PRICING_SEO[await getServerLocale()];
+  return {
+    title,
+    description,
+    keywords,
+    openGraph: { title, description, type: "website" },
+  };
+}
 
 /* Everything the page needs that cannot live in an inline style attribute:
    keyframes, hover states, scroll-driven reveals, the document-level
