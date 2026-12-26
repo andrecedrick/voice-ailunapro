@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import { isLocale, LOCALE_COOKIE } from '@/i18n/config';
 import { getServerBackendUrl } from '@/lib/apiClient';
 import { OSS_TOKEN_COOKIE } from '@/lib/auth/cookies';
 
@@ -41,12 +42,28 @@ async function fetchAuthProvider(): Promise<string> {
   return 'unknown';
 }
 
+// BRAND: a shared link can carry the language, e.g. /auth/signup?lang=fr.
+// The cookie is set on the forwarded request too, so the first paint is already
+// translated, and on the response, so the choice is remembered. See BRAND.md §4.
 export async function middleware(request: NextRequest) {
+  const lang = request.nextUrl.searchParams.get('lang');
+  if (!isLocale(lang)) {
+    return guard(request);
+  }
+
+  request.cookies.set(LOCALE_COOKIE, lang);
+  const response = await guard(request);
+  // Same attributes as the language menu (src/i18n/index.tsx).
+  response.cookies.set(LOCALE_COOKIE, lang, { path: '/', maxAge: 31536000, sameSite: 'lax' });
+  return response;
+}
+
+async function guard(request: NextRequest) {
   const authProvider = await fetchAuthProvider();
 
   // Only handle OSS mode
   if (authProvider !== 'local') {
-    return NextResponse.next();
+    return NextResponse.next({ request });
   }
 
   const token = request.cookies.get(OSS_TOKEN_COOKIE)?.value;
@@ -58,7 +75,7 @@ export async function middleware(request: NextRequest) {
   // routes such as `/embed-admin` — a bare startsWith would let those bypass
   // authentication.
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
-    return NextResponse.next();
+    return NextResponse.next({ request });
   }
 
   // If no token, redirect to login
@@ -67,7 +84,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  return NextResponse.next({ request });
 }
 
 // Configure which routes the middleware runs on

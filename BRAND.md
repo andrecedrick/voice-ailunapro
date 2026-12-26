@@ -84,6 +84,7 @@ names the file.
 | `ui/src/app/globals.css` | Untouched by us on purpose — `ailunapro.css` overrides it from `layout.tsx`. | — |
 | `ui/src/middleware.ts`, `ui/src/components/layout/AppLayout.tsx` | `/pricing` is public. | The pricing page redirects to the login form. |
 | `ui/src/lib/auth/providers/LocalProviderWrapper.tsx` | Logged-out visitors on `/pricing` and `/embed` are not sent to `/auth/login`. | Prospects see the login form instead of prices. |
+| `ui/src/middleware.ts` | `?lang=<locale>` on any page sets the `al_locale` cookie, on the forwarded request and on the response. | Links shared in French (`/auth/signup?lang=fr`) open in English. |
 | `ui/src/app/pricing/page.tsx` | Copy from `pricingCopy(locale)`, `LanguageMenu` in the header, transparent logo, competitor rows as published ranges with % below their typical cost. | Page reverts to English-only with single-number competitor prices. |
 
 Two components are **neutralised rather than deleted**, with their props intact.
